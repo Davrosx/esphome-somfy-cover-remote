@@ -132,16 +132,16 @@ void SomfyCover::start_direction_(CoverOperation dir) {
   Command command;
   switch (dir) {
     case COVER_OPERATION_IDLE:
-      ESP_LOGI(TAG, "'%s': Sending STOP (My)", this->get_name().c_str());
+      ESP_LOGI(TAG, "'%s': Sending STOP (My)", LOG_STR_ARG(this->get_log_name()));
       command = Command::My;
       break;
     case COVER_OPERATION_OPENING:
-      ESP_LOGI(TAG, "'%s': Sending OPEN (Up)", this->get_name().c_str());
+      ESP_LOGI(TAG, "'%s': Sending OPEN (Up)", LOG_STR_ARG(this->get_log_name()));
       command = Command::Up;
       this->last_operation_ = dir;
       break;
     case COVER_OPERATION_CLOSING:
-      ESP_LOGI(TAG, "'%s': Sending CLOSE (Down)", this->get_name().c_str());
+      ESP_LOGI(TAG, "'%s': Sending CLOSE (Down)", LOG_STR_ARG(this->get_log_name()));
       command = Command::Down;
       this->last_operation_ = dir;
       break;
@@ -179,7 +179,7 @@ void SomfyCover::recompute_position_() {
 }
 
 void SomfyCover::program_() {
-  ESP_LOGW(TAG, "'%s': Sending PROG", this->get_name().c_str());
+  ESP_LOGW(TAG, "'%s': Sending PROG", LOG_STR_ARG(this->get_log_name()));
   this->send_command_(Command::Prog);
 }
 
