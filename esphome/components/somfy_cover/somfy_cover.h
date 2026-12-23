@@ -6,7 +6,7 @@
 #include "esphome/components/cc1101/cc1101.h"
 
 // External libraries
-#include <NVSRollingCodeStorage.h>
+#include <RollingCodeStorage.h>
 #include <SomfyRemote.h>
 #include <memory>
 
@@ -14,6 +14,21 @@
 
 namespace esphome {
 namespace somfy_cover {
+
+// Rolling code counter kept in NVS under the same namespace, key and type as
+// Somfy_Remote_Lib's NVSRollingCodeStorage, so existing pairings carry over.
+// Unlike the library version it closes its handle, checks and logs every save, and
+// never reuses a code while running, even if the save to flash fails.
+class CheckedRollingCodeStorage : public RollingCodeStorage {
+ public:
+  explicit CheckedRollingCodeStorage(const char *key) : key_(key) {}
+  uint16_t nextCode() override;
+
+ protected:
+  const char *key_;
+  uint16_t ram_next_{0};
+  bool ram_valid_{false};
+};
 
 // Standalone time-based Somfy RTS cover.
 // ESPHome's time_based::TimeBasedCover is now `final`, so the position tracking
@@ -59,7 +74,7 @@ class SomfyCover : public cover::Cover, public Component {
 
   // Hardware / storage
   std::unique_ptr<SomfyRemote> remote_;
-  std::unique_ptr<NVSRollingCodeStorage> storage_;
+  std::unique_ptr<CheckedRollingCodeStorage> storage_;
 
   // Movement state
   uint32_t last_recompute_time_{0};

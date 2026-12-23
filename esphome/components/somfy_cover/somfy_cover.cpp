@@ -4,6 +4,9 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
+#include <esp_err.h>
+#include <nvs.h>
+
 namespace esphome {
 namespace somfy_cover {
 
@@ -11,8 +14,53 @@ static const char *const TAG = "somfy_cover.cover";
 
 using namespace esphome::cover;
 
+uint16_t CheckedRollingCodeStorage::nextCode() {
+  uint16_t code = 1;
+  nvs_handle_t handle = 0;
+  const esp_err_t open_err = nvs_open(NVS_ROLLING_CODE_STORAGE, NVS_READWRITE, &handle);
+  esp_err_t err = open_err;
+  if (err == ESP_OK) {
+    err = nvs_get_u16(handle, this->key_, &code);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+      ESP_LOGW(TAG, "[%s] No stored rolling code, starting at 1", this->key_);
+      code = 1;
+    } else if (err != ESP_OK) {
+      ESP_LOGE(TAG, "[%s] Reading rolling code failed: %s", this->key_, esp_err_to_name(err));
+      code = 1;
+    }
+  }
+
+  // The motor ignores a code it has already seen, so never go behind what was last sent.
+  // The signed difference keeps this correct when the counter wraps.
+  if (this->ram_valid_ && static_cast<int16_t>(this->ram_next_ - code) > 0) {
+    ESP_LOGW(TAG, "[%s] Stored rolling code %u is behind, using %u", this->key_, code, this->ram_next_);
+    code = this->ram_next_;
+  }
+  const uint16_t next = code + 1;
+  this->ram_next_ = next;
+  this->ram_valid_ = true;
+
+  if (open_err == ESP_OK) {
+    err = nvs_set_u16(handle, this->key_, next);
+    if (err == ESP_OK)
+      err = nvs_commit(handle);
+    uint16_t check = 0;
+    if (err == ESP_OK)
+      err = nvs_get_u16(handle, this->key_, &check);
+    if (err == ESP_OK && check != next)
+      err = ESP_FAIL;
+    nvs_close(handle);
+  }
+  if (err == ESP_OK) {
+    ESP_LOGI(TAG, "[%s] Rolling code %u, next one saved", this->key_, code);
+  } else {
+    ESP_LOGE(TAG, "[%s] Rolling code %u, saving the next one FAILED: %s", this->key_, code, esp_err_to_name(err));
+  }
+  return code;
+}
+
 void SomfyCover::setup() {
-  this->storage_ = std::make_unique<NVSRollingCodeStorage>(NVS_ROLLING_CODE_STORAGE, this->storage_key_);
+  this->storage_ = std::make_unique<CheckedRollingCodeStorage>(this->storage_key_);
   this->remote_ = std::make_unique<SomfyRemote>(this->cc1101_module_->get_emitter_pin(), this->remote_code_,
                                                 this->storage_.get());
   this->remote_->setup();
